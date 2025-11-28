@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Chef AI — ช่วยคิดสูตรจากวัตถุดิบ</title>
+  <style>
+    :root{--bg:#f7fafc;--card:#ffffff;--muted:#6b7280;--accent:#0f766e;--danger:#dc2626}
+    *{box-sizing:border-box}body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',Arial; margin:0; background:var(--bg); color:#0f172a}
+    .wrap{max-width:980px;margin:28px auto;padding:20px}
+    header{display:flex;gap:16px;align-items:center}
+    h1{margin:0;font-size:20px}
+    p.lead{margin:4px 0 18px;color:var(--muted)}
+    .grid{display:grid;grid-template-columns:1fr 420px;gap:18px}
+    .card{background:var(--card);border-radius:12px;padding:16px;box-shadow:0 6px 18px rgba(15,23,42,0.06)}
+    label{display:block;font-size:13px;margin-bottom:6px;color:var(--muted)}
+    input[type=text], input[type=date], input[type=number], textarea, select{width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;font-size:14px}
+    .form-row{display:flex;gap:10px}
+    .form-row > *{flex:1}
+    button{background:var(--accent);color:white;border:0;padding:10px 12px;border-radius:8px;font-weight:600;cursor:pointer}
+    button.ghost{background:transparent;color:var(--accent);border:1px solid rgba(15,118,110,0.12)}
+    .muted{color:var(--muted);font-size:13px}
+    .list{margin-top:12px}
+    .ingredient{display:flex;align-items:center;gap:12px;padding:8px;border-radius:8px;border:1px solid #f1f5f9;margin-bottom:8px}
+    .ingredient .meta{flex:1}
+    .small{font-size:13px;color:var(--muted)}
+    .expire-soon{background:linear-gradient(90deg, rgba(253,230,138,0.15),transparent);}
+    .actions{display:flex;gap:8px}
+    .danger{background:var(--danger)}
+    .result-box{white-space:pre-wrap;background:#0b1220;color:#dffcf0;padding:12px;border-radius:8px;font-family:ui-monospace, SFMono-Regular, Menlo, Monaco, 'Roboto Mono', monospace}
+    .saved-list{max-height:180px;overflow:auto;margin-top:8px}
+    footer{margin-top:18px;color:var(--muted);font-size:13px}
+    @media(max-width:920px){.grid{grid-template-columns:1fr;}}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Chef AI — ช่วยคิดสูตรอาหารจากวัตถุดิบในครัว</h1>
+        <p class="lead">เพิ่มวัตถุดิบ บันทึกในเครื่อง เลือกแล้วกด "แนะนำสูตรอาหาร" เพื่อสร้าง Prompt สำหรับ AI และบันทึกสูตรจำลองได้</p>
+      </div>
+    </header>
+
+    <div class="grid">
+      <!-- Left column: ingredient manager + selection -->
+      <section class="card">
+        <h3>จัดการวัตถุดิบ</h3>
+        <form id="ingredient-form" onsubmit="return false;">
+          <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;">
+            <div style="flex:1;min-width:180px">
+              <label>ชื่อวัตถุดิบ <span class="small" id="name-required" style="color:var(--danger);display:none">* ต้องกรอก</span></label>
+              <input id="input-name" type="text" placeholder="เช่น มะเขือเทศ" />
+            </div>
+            <div style="width:140px">
+              <label>ปริมาณ</label>
+              <input id="input-qty" type="text" placeholder="เช่น 2 ชิ้น, 200 g" />
+            </div>
+            <div style="width:170px">
+              <label>วันหมดอายุ</label>
+              <input id="input-expiry" type="date" />
+            </div>
+            <div style="display:flex;align-items:flex-end">
+              <button id="btn-add" type="button">เพิ่มวัตถุดิบ</button>
+            </div>
+          </div>
+        </form>
+
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center;justify-content:space-between">
+          <div class="muted">รายการวัตถุดิบทั้งหมด (เรียงตามวันหมดอายุก่อน)</div>
+          <div style="display:flex;gap:8px">
+            <button id="btn-clear" class="ghost">ล้างทั้งหมด</button>
+          </div>
+        </div>
+
+        <div class="list" id="ingredients-list"></div>
+
+        <hr style="margin:12px 0" />
+
+        <h4>เลือกวัตถุดิบเพื่อสร้าง Prompt</h4>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:8px">
+          <button id="btn-generate" class="" type="button">แนะนำสูตรอาหาร</button>
+          <button id="btn-select-all" class="ghost" type="button">เลือกทั้งหมด</button>
+          <button id="btn-unselect-all" class="ghost" type="button">ไม่เลือก</button>
+        </div>
+
+        <div style="margin-top:12px">
+          <label class="small">Prompt ที่สร้าง</label>
+          <textarea id="prompt-result" rows="6" readonly style="width:100%;padding:10px;border-radius:8px;border:1px solid #e6e9ef;background:#0f172a;color:#dffcf0;font-family:ui-monospace,monospace"></textarea>
+        </div>
+
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button id="btn-save-recipe">บันทึกสูตรจำลอง</button>
+          <button id="btn-copy" class="ghost">คัดลอก Prompt</button>
+        </div>
+
+        <div style="margin-top:12px">
+          <label class="small">สูตรจำลองที่บันทึก</label>
+          <div class="saved-list card" id="saved-list" style="padding:10px;">
+            <!-- saved recipes --></div>
+        </div>
+      </section>
+
+      <!-- Right column: preview / instructions -->
+      <aside class="card">
+        <h3>ตัวอย่าง Prompt / คำอธิบาย</h3>
+        <p class="muted">Prompt จะถูกสร้างเป็นข้อความภาษาไทยตามรูปแบบที่กำหนด (ใส่ชื่อวัตถุดิบ, ปริมาณ และวันหมดอายุถ้ามี) และขอให้ AI แนะนำ 1 สูตรอาหารเย็นง่ายๆ พร้อมชื่อสูตร ส่วนผสม และขั้นตอนอย่างละเอียด แยกเป็นหัวข้อให้ชัดเจน</p>
+
+        <div style="margin-top:10px">
+          <label class="small">ตัวอย่าง Prompt (จะคล้ายผลลัพธ์ที่ได้)</label>
+          <div class="result-box" id="example-prompt">
+ฉันมีวัตถุดิบดังต่อไปนี้:
+- มะเขือเทศ 2 ชิ้น (หมดอายุ: 2025-12-01)
+- ไข่ 3 ฟอง (หมดอายุ: 2025-11-30)
+
+กรุณาแนะนำ 1 สูตรอาหารเย็นง่ายๆ ที่ใช้หรือเน้นวัตถุดิบเหล่านี้ พร้อมทั้งระบุชื่อสูตร, ส่วนผสมที่ต้องใช้ และขั้นตอนการทำโดยละเอียด รูปแบบการตอบกลับต้องชัดเจนและแบ่งเป็นหัวข้อ
+          </div>
+        </div>
+
+        <hr style="margin:12px 0" />
+
+        <h4>คำแนะนำการใช้งาน</h4>
+        <ul style="margin:6px 0 0 18px;color:var(--muted)">
+          <li>เพิ่มวัตถุดิบ พร้อมปริมาณและวันหมดอายุ (ชื่อต้องกรอก)</li>
+          <li>เลือกวัตถุดิบที่ต้องการ แล้วกด "แนะนำสูตรอาหาร" เพื่อสร้าง Prompt</li>
+          <li>กด "บันทึกสูตรจำลอง" เพื่อเก็บ Prompt ลง Local Storage</li>
+          <li>คุณสามารถคัดลอก Prompt ไปใช้กับ API หรือ ChatGPT ได้</li>
+        </ul>
+
+        <footer>
+          <div>บันทึกข้อมูลในเครื่อง (Local Storage) — ข้อมูลจะคงอยู่แม้รีเฟรชหน้า</div>
+        </footer>
+      </aside>
+    </div>
+  </div>
+
+  <script>
+    // Local storage keys
+    const LS_ING = 'chefai_ingredients_v1';
+    const LS_REC = 'chefai_recipes_v1';
+
+    // Elements
+    const inpName = document.getElementById('input-name');
+    const inpQty = document.getElementById('input-qty');
+    const inpExpiry = document.getElementById('input-expiry');
+    const btnAdd = document.getElementById('btn-add');
+    const listEl = document.getElementById('ingredients-list');
+    const btnClear = document.getElementById('btn-clear');
+    const btnGenerate = document.getElementById('btn-generate');
+    const promptResult = document.getElementById('prompt-result');
+    const btnSaveRecipe = document.getElementById('btn-save-recipe');
+    const savedListEl = document.getElementById('saved-list');
+    const btnCopy = document.getElementById('btn-copy');
+    const btnSelectAll = document.getElementById('btn-select-all');
+    const btnUnselectAll = document.getElementById('btn-unselect-all');
+    const nameRequired = document.getElementById('name-required');
+
+    // State
+    let ingredients = loadIngredients();
+    let savedRecipes = loadRecipes();
+
+    // Init
+    renderIngredients();
+    renderSavedRecipes();
+
+    // Helpers
+    function saveIngredients(){ localStorage.setItem(LS_ING, JSON.stringify(ingredients)); }
+    function loadIngredients(){ try{ return JSON.parse(localStorage.getItem(LS_ING)) || []; }catch(e){return []} }
+    function saveRecipes(){ localStorage.setItem(LS_REC, JSON.stringify(savedRecipes)); }
+    function loadRecipes(){ try{ return JSON.parse(localStorage.getItem(LS_REC)) || []; }catch(e){return []} }
+
+    function formatDateISO(d){ if(!d) return ''; const dt = new Date(d); if(isNaN(dt)) return ''; const y=dt.getFullYear(); const m=String(dt.getMonth()+1).padStart(2,'0'); const day=String(dt.getDate()).padStart(2,'0'); return `${y}-${m}-${day}`; }
+    function formatDateForUi(d){ if(!d) return '-'; const dt = new Date(d); if(isNaN(dt)) return '-'; return dt.toLocaleDateString('th-TH'); }
+
+    function daysUntil(dateStr){ if(!dateStr) return Infinity; const now = new Date(); const d = new Date(dateStr); const diff = Math.ceil((d - new Date(now.getFullYear(), now.getMonth(), now.getDate()))/86400000); return diff; }
+
+    // Render
+    function renderIngredients(){
+      // sort by expiry ascending (nearest first). Items without expiry go last.
+      ingredients.sort((a,b)=>{
+        if(!a.expiry && !b.expiry) return 0;
+        if(!a.expiry) return 1;
+        if(!b.expiry) return -1;
+        return new Date(a.expiry) - new Date(b.expiry);
+      });
+      saveIngredients();
+      listEl.innerHTML='';
+      if(ingredients.length===0){ listEl.innerHTML='<div class="muted" style="padding:10px">ยังไม่มีวัตถุดิบ</div>'; return; }
+      ingredients.forEach((it,idx)=>{
+        const soon = daysUntil(it.expiry) <= 3;
+        const wrapper = document.createElement('div'); wrapper.className = 'ingredient' + (soon? ' expire-soon':'');
+        wrapper.innerHTML = `
+          <input type="checkbox" data-idx="${idx}" />
+          <div class="meta">
+            <div style="display:flex;justify-content:space-between;gap:8px;align-items:center">
+              <div style="font-weight:600">${escapeHtml(it.name)}</div>
+              <div class="small">${it.qty?escapeHtml(it.qty):''}</div>
+            </div>
+            <div class="small">หมดอายุ: ${it.expiry?formatDateForUi(it.expiry):'ไม่ระบุ'}</div>
+          </div>
+          <div class="actions">
+            <button class="ghost" data-action="edit" data-idx="${idx}">แก้ไข</button>
+            <button class="danger" data-action="delete" data-idx="${idx}">ลบ</button>
+          </div>
+        `;
+        listEl.appendChild(wrapper);
+      });
+
+      // attach events
+      listEl.querySelectorAll('button[data-action="delete"]').forEach(b=>b.onclick=()=>{
+        const i=parseInt(b.dataset.idx); if(Number.isNaN(i)) return; if(!confirm('ต้องการลบวัตถุดิบนี้หรือไม่?')) return; ingredients.splice(i,1); renderIngredients();
+      });
+
+      listEl.querySelectorAll('button[data-action="edit"]').forEach(b=>b.onclick=()=>{
+        const i=parseInt(b.dataset.idx); if(Number.isNaN(i)) return; const it = ingredients[i]; inpName.value=it.name; inpQty.value=it.qty||''; inpExpiry.value = it.expiry? formatDateISO(it.expiry): '';
+        // remove then re-add: editing flow will delete current and user can add (simple approach)
+        ingredients.splice(i,1); renderIngredients();
+      });
+    }
+
+    function renderSavedRecipes(){
+      savedListEl.innerHTML='';
+      if(savedRecipes.length===0){ savedListEl.innerHTML='<div class="muted">ยังไม่มีสูตรจำลองที่บันทึก</div>'; return; }
+      savedRecipes.slice().reverse().forEach((r, idx)=>{
+        const el = document.createElement('div'); el.style.padding='8px'; el.style.borderBottom='1px solid #f1f5f9';
+        el.innerHTML = `<div style="display:flex;justify-content:space-between;gap:8px;align-items:center"><div style="flex:1"><div style="font-weight:600">${escapeHtml(r.title||'Prompt ที่บันทึก')}</div><div class="small">บันทึกเมื่อ: ${new Date(r.savedAt).toLocaleString('th-TH')}</div></div><div style="display:flex;gap:8px"><button class="ghost" data-action="view" data-idx="${savedRecipes.length-1-idx}">ดู</button><button class="ghost" data-action="copy" data-idx="${savedRecipes.length-1-idx}">คัดลอก</button><button class="danger" data-action="delete" data-idx="${savedRecipes.length-1-idx}">ลบ</button></div></div>`;
+        savedListEl.appendChild(el);
+      });
+
+      savedListEl.querySelectorAll('button[data-action="view"]').forEach(b=>b.onclick=()=>{
+        const i=parseInt(b.dataset.idx); promptResult.value = savedRecipes[i].prompt; window.scrollTo({top:0,behavior:'smooth'});
+      });
+      savedListEl.querySelectorAll('button[data-action="copy"]').forEach(b=>b.onclick=()=>{
+        const i=parseInt(b.dataset.idx); navigator.clipboard.writeText(savedRecipes[i].prompt).then(()=>alert('คัดลอก Prompt เรียบร้อย'));
+      });
+      savedListEl.querySelectorAll('button[data-action="delete"]').forEach(b=>b.onclick=()=>{
+        const i=parseInt(b.dataset.idx); if(!confirm('ต้องการลบสูตรจำลองนี้หรือไม่?')) return; savedRecipes.splice(i,1); saveRecipes(); renderSavedRecipes();
+      });
+    }
+
+    // UI actions
+    btnAdd.onclick = ()=>{
+      const name = inpName.value.trim(); if(!name){ nameRequired.style.display='inline'; inpName.focus(); return; } nameRequired.style.display='none';
+      const qty = inpQty.value.trim(); const expiry = inpExpiry.value ? formatDateISO(inpExpiry.value) : '';
+      ingredients.push({name, qty, expiry});
+      inpName.value=''; inpQty.value=''; inpExpiry.value='';
+      renderIngredients();
+    };
+
+    btnClear.onclick = ()=>{
+      if(!confirm('ลบวัตถุดิบทั้งหมดจากเครื่องหรือไม่?')) return; ingredients = []; saveIngredients(); renderIngredients();
+    };
+
+    btnSelectAll.onclick = ()=>{ listEl.querySelectorAll('input[type="checkbox"]').forEach(c=>c.checked=true); };
+    btnUnselectAll.onclick = ()=>{ listEl.querySelectorAll('input[type="checkbox"]').forEach(c=>c.checked=false); };
+
+    btnGenerate.onclick = ()=>{
+      const checked = Array.from(listEl.querySelectorAll('input[type="checkbox"]:checked')).map(c=>parseInt(c.dataset.idx)).filter(i=>!Number.isNaN(i));
+      if(checked.length===0){ alert('กรุณาเลือกวัตถุดิบอย่างน้อย 1 รายการ'); return; }
+      const selected = checked.map(i=>ingredients[i]).filter(Boolean);
+      const prompt = buildPrompt(selected);
+      promptResult.value = prompt;
+    };
+
+    btnSaveRecipe.onclick = ()=>{
+      const prompt = promptResult.value.trim(); if(!prompt){ alert('ยังไม่มี Prompt ให้บันทึก'); return; }
+      const title = prompt.split('\n')[0].slice(0,80);
+      savedRecipes.push({title, prompt, savedAt: new Date().toISOString()});
+      saveRecipes(); renderSavedRecipes(); alert('บันทึกสูตรจำลองเรียบร้อย');
+    };
+
+    btnCopy.onclick = ()=>{
+      const txt = promptResult.value; if(!txt){ alert('ยังไม่มี Prompt ให้คัดลอก'); return; } navigator.clipboard.writeText(txt).then(()=>alert('คัดลอก Prompt เรียบร้อย'));
+    };
+
+    function buildPrompt(selectedItems){
+      // build list lines with name, qty, expiry
+      let lines = selectedItems.map(it=>{
+        const expiry = it.expiry? ` (หมดอายุ: ${formatDateISO(it.expiry)})` : '';
+        const qty = it.qty? ` ${it.qty}` : '';
+        return `- ${it.name}${qty}${expiry}`;
+      }).join('\n');
+
+      const prompt = `ฉันมีวัตถุดิบดังต่อไปนี้:\n${lines}\n\nกรุณาแนะนำ 1 สูตรอาหารเย็นง่ายๆ ที่ใช้หรือเน้นวัตถุดิบเหล่านี้ พร้อมทั้งระบุชื่อสูตร, ส่วนผสมที่ต้องใช้ และขั้นตอนการทำโดยละเอียด รูปแบบการตอบกลับต้องชัดเจนและแบ่งเป็นหัวข้อ`;
+      return prompt;
+    }
+
+    function escapeHtml(str){ return String(str).replace(/[&<>"']/g, function(m){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[m]; }); }
+  </script>
+</body>
+</html>
